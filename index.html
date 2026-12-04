@@ -119,6 +119,8 @@
         input[type=range].vol-slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #38bdf8; border: 2px solid #fff; cursor: pointer; }
         /* Animasi denyut beacon stasiun */
         @keyframes pulseGlow { 0%,100% { opacity: 0.55; } 50% { opacity: 1; } }
+        @keyframes tiltPhone { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(90deg); } }
+        .rotate-phone { display: inline-block; animation: tiltPhone 1.6s ease-in-out infinite; }
         .animate-pulse-glow { animation: pulseGlow 1.6s ease-in-out infinite; }
         /* Scrollbar halus untuk modal */
         .custom-scroll::-webkit-scrollbar {
@@ -149,6 +151,13 @@
 
     <!-- Konfeti (diisi dinamis saat menang) -->
     <div id="confetti-layer"></div>
+
+    <!-- Overlay anjuran putar HP (khusus mobile portrait) -->
+    <div id="rotate-overlay" class="fixed inset-0 z-[95] hidden flex-col items-center justify-center bg-slate-950/92 text-center px-6">
+        <div class="text-6xl mb-4 rotate-phone">📱</div>
+        <p class="font-game font-bold text-2xl text-white">Putar HP kamu</p>
+        <p class="text-slate-300 mt-2 text-sm leading-relaxed">MetroCraft 3D paling nyaman dimainkan<br>dalam posisi <b class="text-amber-300">landscape</b> (menyamping).</p>
+    </div>
 
     <!-- ==================== SPLASH INTRO LEVEL ==================== -->
     <div id="level-splash" class="fixed inset-0 z-35 pointer-events-none hidden flex items-center justify-center">
@@ -841,7 +850,66 @@
             saveProgress();
         }
 
-        /* ---------- Dubbing / suara pemandu (Web Speech API, id-ID) ---------- */
+        /* ---------- Dubbing / suara pemandu (ElevenLabs "Mbuz" + cadangan) ---------- */
+        // Klip tetap hasil generate ElevenLabs (suara Mbuz) di folder audio/.
+        // Kalau klip belum ada, otomatis jatuh ke suara browser dengan teks yang sama.
+        const VOICE_LINES = {
+            welcome: 'audio/welcome.mp3',
+            station1: 'audio/station1.mp3', station2: 'audio/station2.mp3',
+            station3: 'audio/station3.mp3', station4: 'audio/station4.mp3',
+            station5: 'audio/station5.mp3', station6: 'audio/station6.mp3',
+            level1: 'audio/level1.mp3', level2: 'audio/level2.mp3',
+            level3: 'audio/level3.mp3', level4: 'audio/level4.mp3',
+            level5: 'audio/level5.mp3', level6: 'audio/level6.mp3',
+            correct: 'audio/correct.mp3', streak: 'audio/streak.mp3',
+            wrong: 'audio/wrong.mp3', win: 'audio/win.mp3',
+            best: 'audio/best.mp3', lose: 'audio/lose.mp3',
+            readQuestion: 'audio/read-question.mp3'
+        };
+        const VOICE_TEXT = {
+            welcome: 'Selamat datang di bengkel MetroCraft! Dekati stasiun level satu, jangka sorong, untuk mulai.',
+            station1: 'Stasiun level satu, Jangka Sorong. Ketelitian nol koma nol lima milimeter.',
+            station2: 'Stasiun level dua, Mikrometer. Ketelitian nol koma nol satu milimeter.',
+            station3: 'Stasiun level tiga, Dial Gauge. Ketelitian nol koma nol satu milimeter.',
+            station4: 'Stasiun level empat, Dial Indicator. Uji keolengan, runout.',
+            station5: 'Stasiun level lima, Multimeter AVO. Volt, Ohm, dan Ampere.',
+            station6: 'Stasiun level enam, Manifold Gauge. Tekanan AC, low dan high.',
+            level1: 'Level satu, Jangka Sorong. Ketelitian nol koma nol lima milimeter. Sepuluh soal, tiga nyawa. Semangat!',
+            level2: 'Level dua, Mikrometer. Ketelitian nol koma nol satu milimeter. Sepuluh soal, tiga nyawa. Semangat!',
+            level3: 'Level tiga, Dial Gauge. Ketelitian nol koma nol satu milimeter. Sepuluh soal, tiga nyawa. Semangat!',
+            level4: 'Level empat, Dial Indicator. Uji keolengan. Sepuluh soal, tiga nyawa. Semangat!',
+            level5: 'Level lima, Multimeter AVO. Volt, Ohm, dan Ampere. Sepuluh soal, tiga nyawa. Semangat!',
+            level6: 'Level enam, Manifold Gauge. Tekanan AC. Sepuluh soal, tiga nyawa. Semangat!',
+            correct: 'Tepat sekali!',
+            streak: 'Streak jawaban benar! Bonus lima XP!',
+            wrong: 'Kurang tepat.',
+            win: 'Level lulus! Kerja bagus!',
+            best: 'Itu waktu terbaikmu!',
+            lose: 'Kesempatan habis. Jangan menyerah, pelajari lagi cara bacanya, lalu coba lagi!',
+            readQuestion: 'Perhatikan gambar alat ukurnya, lalu pilih jawaban yang tepat.'
+        };
+        let voiceAudio = null;
+        let ttsCache = {};
+        function playVoiceClip(src, fallbackText) {
+            try {
+                if (voiceAudio) { voiceAudio.pause(); voiceAudio = null; }
+                stopBrowserSpeech();
+                voiceAudio = new Audio(src);
+                voiceAudio.onerror = () => {
+                    voiceAudio = null;
+                    if (fallbackText) speakBrowser(fallbackText);
+                };
+                voiceAudio.play().catch(() => { voiceAudio = null; });
+            } catch (e) {}
+        }
+        function playVoice(key, delayMs) {
+            if (!gameState.voiceEnabled) return;
+            const src = VOICE_LINES[key];
+            if (!src) return;
+            const run = () => playVoiceClip(src, VOICE_TEXT[key]);
+            if (delayMs) setTimeout(run, delayMs); else run();
+        }
+        // --- Suara browser (Web Speech) hanya sebagai cadangan ---
         let idVoice = null;
         function pickIndonesianVoice() {
             try {
@@ -854,10 +922,8 @@
             window.speechSynthesis.onvoiceschanged = () => { idVoice = pickIndonesianVoice(); };
             idVoice = pickIndonesianVoice();
         }
-        function speak(text, force) {
-            if (!text) return;
-            if (!gameState.voiceEnabled && !force) return;
-            if (!('speechSynthesis' in window)) return;
+        function speakBrowser(text) {
+            if (!text || !('speechSynthesis' in window)) return;
             try {
                 window.speechSynthesis.cancel();
                 const u = new SpeechSynthesisUtterance(text);
@@ -869,8 +935,36 @@
                 window.speechSynthesis.speak(u);
             } catch (e) {}
         }
-        function stopSpeaking() {
+        function stopBrowserSpeech() {
             try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (e) {}
+        }
+        function stopSpeaking() {
+            try { if (voiceAudio) { voiceAudio.pause(); voiceAudio = null; } } catch (e) {}
+            stopBrowserSpeech();
+        }
+        // --- Teks dinamis (soal & penjelasan) lewat proxy ElevenLabs /api/tts ---
+        async function speakDynamic(text) {
+            if (ttsCache[text]) { playVoiceClip(ttsCache[text], text); return; }
+            try {
+                const res = await fetch('/api/tts', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ text })
+                });
+                if (!res.ok) throw new Error('tts ' + res.status);
+                const blob = await res.blob();
+                const url = URL.createObjectURL(blob);
+                ttsCache[text] = url;
+                playVoiceClip(url, text);
+            } catch (e) {
+                speakBrowser(text);
+            }
+        }
+        function speak(text, force) {
+            // Dipakai untuk teks dinamis saja; baris tetap memakai playVoice(key)
+            if (!text) return;
+            if (!gameState.voiceEnabled && !force) return;
+            speakDynamic(text);
         }
         function speakCurrentQuestion() {
             const q = simState.questions[simState.currentIdx];
@@ -878,6 +972,41 @@
             playSound('click');
             speak(q.prompt, true);
         }
+
+        /* ---------- Auto-landscape di HP ---------- */
+        function isMobileDevice() {
+            return ('ontouchstart' in window || navigator.maxTouchPoints > 0) || gameState.controlMode === 'mobile';
+        }
+        async function lockLandscape() {
+            if (!isMobileDevice()) return;
+            try {
+                const el = document.documentElement;
+                if (el.requestFullscreen && !document.fullscreenElement) {
+                    await el.requestFullscreen().catch(() => {});
+                }
+                if (screen.orientation && screen.orientation.lock) {
+                    await screen.orientation.lock('landscape').catch(() => {});
+                }
+            } catch (e) {}
+            updateRotateOverlay();
+        }
+        function unlockOrientation() {
+            try {
+                if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
+                if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+            } catch (e) {}
+        }
+        function updateRotateOverlay() {
+            const ov = document.getElementById('rotate-overlay');
+            if (!ov) return;
+            const portrait = window.innerHeight > window.innerWidth;
+            const show = isMobileDevice() && portrait;
+            ov.classList.toggle('hidden', !show);
+            ov.classList.toggle('flex', show);
+        }
+        window.addEventListener('resize', updateRotateOverlay);
+        window.addEventListener('orientationchange', () => setTimeout(updateRotateOverlay, 300));
+        if (screen.orientation) screen.orientation.addEventListener('change', updateRotateOverlay);
 
         /* =========================================================================
            3. DUNIA 3D GAYA ROBLOX (THREE.JS)
@@ -1834,7 +1963,7 @@
             if (closest !== gameState.nearestStation) {
                 gameState.nearestStation = closest;
                 updateStationPrompt();
-                if (closest && gameState.started) speak(`Stasiun level ${closest.id}, ${closest.name}. ${closest.precision}.`);
+                if (closest && gameState.started) playVoice('station' + closest.id);
             }
         }
 
@@ -1928,7 +2057,8 @@
             playSound('win');
             if (gameState.musicEnabled) startMusic();
             saveProgress();
-            speak(`Selamat datang di bengkel MetroCraft, ${gameState.playerName}! Dekati stasiun level 1, jangka sorong, untuk mulai.`);
+            lockLandscape();
+            playVoice('welcome');
 
             // Update warna baju karakter 3D
             if (playerTorsoMesh) {
@@ -2016,6 +2146,7 @@
             gameState.inSimulation = false;
             stopSpeaking();
             stopMusic();
+            unlockOrientation();
             document.getElementById('pause-modal').classList.add('hidden');
             document.getElementById('sim-modal').classList.add('hidden');
             document.getElementById('result-modal').classList.add('hidden');
@@ -2053,6 +2184,7 @@
             document.getElementById('sfx-vol-label').textContent = gameState.sfxVol + '%';
             document.getElementById('btn-sound-toggle').textContent = gameState.soundEnabled ? "🔊" : "🔇";
             document.getElementById('btn-music-toggle').textContent = gameState.musicEnabled ? "🎵" : "🔇";
+            updateRotateOverlay();
             applyVolumes();
             if (gameState.musicEnabled) startMusic(); else stopMusic();
             if (!gameState.voiceEnabled) stopSpeaking();
@@ -2402,7 +2534,7 @@
             document.getElementById('sim-hint-box').classList.add('hidden');
 
             showLevelSplash(lvl);
-            speak(`Level ${lvl.id}, ${lvl.name}. ${lvl.precision}. Sepuluh soal, tiga nyawa. Semangat!`);
+            playVoice('level' + lvl.id);
             setTimeout(() => {
                 simState.levelStartTime = Date.now();
                 simState.streak = 0;
@@ -2538,7 +2670,8 @@
                 playSound('correct');
                 if (simState.streak === 3 || simState.streak === 5 || simState.streak === 8) playSound('star');
                 document.getElementById('sim-streak').textContent = `🔥 ${simState.streak}`;
-                speak('Tepat sekali!' + (streakBonus ? ` Streak ${simState.streak} jawaban benar, bonus 5 XP!` : ''));
+                playVoice('correct');
+                if (streakBonus) playVoice('streak', 1100);
                 fbBox.className = "mt-3 rounded-xl p-3 border-2 border-emerald-400 bg-emerald-950/70 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3";
                 fbTitle.textContent = `✅ TEPAT SEKALI! (+${20 + streakBonus} XP${simState.streak >= 3 ? ' 🔥' : ''})`;
                 fbTitle.className = "font-game font-bold text-base text-emerald-300";
@@ -2548,7 +2681,8 @@
                 simState.streak = 0;
                 document.getElementById('sim-streak').textContent = `🔥 0`;
                 playSound('wrong');
-                speak('Kurang tepat. ' + q.explain);
+                playVoice('wrong');
+                setTimeout(() => speak(q.explain, true), 1000);
                 clickedBtn.className = "bg-rose-600 border-2 border-rose-300 text-white font-bold text-xs sm:text-sm py-3 px-3 rounded-xl text-left flex items-center gap-2";
                 document.getElementById('sim-hearts').textContent = "❤️".repeat(Math.max(0, simState.lives)) + "🖤".repeat(Math.min(3, 3 - simState.lives));
                 fbBox.className = "mt-3 rounded-xl p-3 border-2 border-rose-400 bg-rose-950/70 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3";
@@ -2607,7 +2741,8 @@
                 if (isNewBest) gameState.bestTimes[lvl.id] = elapsedSec;
                 const bonusXp = earnedStars * 50;
                 addXP(bonusXp);
-                speak(`Level ${lvl.id} lulus! Kamu dapat ${earnedStars} bintang.${isNewBest ? ' Itu waktu terbaikmu!' : ''}`);
+                playVoice('win');
+                if (isNewBest) playVoice('best', 1300);
 
                 document.getElementById('result-emoji').textContent = "🏆";
                 document.getElementById('result-title').textContent = `LEVEL ${lvl.id} LULUS!`;
@@ -2620,7 +2755,7 @@
                 document.getElementById('result-xp').textContent = `+${bonusXp}`;
             } else {
                 playSound('wrong');
-                speak('Kesempatan habis. Jangan menyerah, pelajari lagi cara bacanya, lalu coba lagi!');
+                playVoice('lose');
                 document.getElementById('result-emoji').textContent = "💥";
                 document.getElementById('result-title').textContent = "KESEMPATAN HABIS!";
                 document.getElementById('result-title').className = "font-game text-2xl sm:text-3xl font-bold text-rose-400";

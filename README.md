@@ -20,6 +20,8 @@ Setiap level berisi 10 soal simulasi dengan gambar alat yang digambar presisi (c
 - **Progres tersimpan otomatis** — nama, kelas, warna seragam, XP, gear, bintang, level terbuka, waktu terbaik, dan preferensi audio tersimpan di `localStorage` dan dimuat lagi saat kembali.
 - **Jeda (Esc / tombol ⏸️), Pengaturan (volume musik & SFX, suara), splash intro level, timer + streak, konfeti kemenangan, dan loading screen.**
 - **Sepenuhnya self-contained** — Three.js, Tone.js, Tailwind, dan font (Fredoka/Inter/JetBrains Mono) sudah di-vendor lokal di `vendor/` dan `fonts/`. Tidak butuh CDN saat dimainkan.
+- **Auto-landscape di HP** — begitu masuk game di perangkat sentuh, layar dikunci ke landscape (fullscreen + Screen Orientation API); kalau HP masih tegak, muncul overlay anjuran "Putar HP kamu". Di iPhone (Safari tidak mendukung kunci orientasi) overlay yang sama yang tampil.
+- **Dubbing ElevenLabs (suara Mbuz)** — sapaan, nama stasiun, intro level, jawaban benar/salah, menang/kalah memakai klip MP3 ElevenLabs di `audio/` (suara Mbuz, karakter Rifqy). Bacaan soal dan penjelasan jawaban yang teksnya dinamis dibacakan lewat serverless function `api/tts.js` (proxy ElevenLabs, suara yang sama); butuh env var `ELEVENLABS_API_KEY` di project Vercel. Bila klip belum ada atau proxy belum aktif, game otomatis jatuh ke suara browser (Web Speech) dengan teks yang sama.
 
 ## Cara main
 
