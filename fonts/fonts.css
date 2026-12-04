@@ -1,0 +1,22 @@
+/* Font lokal (variable font, latin) — tanpa CDN Google Fonts */
+@font-face {
+  font-family: 'Fredoka';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(Fredoka-500.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(Inter-400.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(JetBrainsMono-600.woff2) format('woff2');
+}
